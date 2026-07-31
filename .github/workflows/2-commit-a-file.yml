@@ -66,8 +66,16 @@ jobs:
           file: exercise-toolkit/markdown-templates/step-feedback/watching-for-progress.md
 
       - name: Disable current workflow and enable next one
+        shell: bash
         run: |
-          gh workflow disable "${{github.workflow}}"
-          gh workflow enable "Step 3"
+          set -euo pipefail
+          if ! gh workflow disable "${{ github.workflow }}"; then
+            echo "::error::Failed to disable workflow '${{ github.workflow }}'."
+            exit 1
+          fi
+          if ! gh workflow enable "Step 3"; then
+            echo "::error::Failed to enable workflow 'Step 3'. The exercise cannot advance to the next step."
+            exit 1
+          fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

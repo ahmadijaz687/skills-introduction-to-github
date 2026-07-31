@@ -81,11 +81,13 @@ jobs:
       - name: Check PR description is non-empty
         id: check-pr-description
         continue-on-error: true
+        shell: bash
         run: |
+          set -euo pipefail
           if [ -n "$PR_BODY" ]; then
-            echo "STEP_MESSAGE=Pull request description" >> $GITHUB_OUTPUT
+            echo "STEP_MESSAGE=Pull request description" >> "$GITHUB_OUTPUT"
           else
-            echo "STEP_MESSAGE=Pull request description is empty" >> $GITHUB_OUTPUT
+            echo "STEP_MESSAGE=Pull request description is empty" >> "$GITHUB_OUTPUT"
             exit 1
           fi
         env:
@@ -109,7 +111,10 @@ jobs:
 
       - name: Fail job if not all checks passed
         if: contains(steps.*.outcome, 'failure')
-        run: exit 1
+        shell: bash
+        run: |
+          echo "::error::One or more step checks failed. See the results table in the exercise issue for details."
+          exit 1
 
   post_next_step_content:
     name: Post next step content
@@ -154,8 +159,16 @@ jobs:
           file: exercise-toolkit/markdown-templates/step-feedback/watching-for-progress.md
 
       - name: Disable current workflow and enable next one
+        shell: bash
         run: |
-          gh workflow disable "${{github.workflow}}"
-          gh workflow enable "Step 4"
+          set -euo pipefail
+          if ! gh workflow disable "${{ github.workflow }}"; then
+            echo "::error::Failed to disable workflow '${{ github.workflow }}'."
+            exit 1
+          fi
+          if ! gh workflow enable "Step 4"; then
+            echo "::error::Failed to enable workflow 'Step 4'. The exercise cannot advance to the next step."
+            exit 1
+          fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
