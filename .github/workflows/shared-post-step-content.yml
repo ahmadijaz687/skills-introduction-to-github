@@ -1,0 +1,112 @@
+name: Shared - Post step content
+
+# Reusable workflow shared by all exercise step workflows.
+# Posts the feedback comments for a finished step, the content of the next step,
+# and then toggles which step workflow is active.
+
+on:
+  workflow_call:
+    inputs:
+      issue-number:
+        description: "Number of the exercise issue to comment on."
+        required: true
+        type: string
+      step-content-file:
+        description: "Path in this repository to the markdown file with the content to post."
+        required: true
+        type: string
+      completion-template:
+        description: "Template path, relative to the toolkit markdown-templates directory, posted before the step content. Skipped when empty."
+        required: false
+        type: string
+        default: ""
+      completion-template-vars:
+        description: "Value passed as `vars` to the completion template comment."
+        required: false
+        type: string
+        default: ""
+      post-watching-for-progress:
+        description: "Whether to post the 'watching for progress' comment after the step content."
+        required: false
+        type: boolean
+        default: true
+      next-workflow:
+        description: "Name of the workflow to enable, e.g. 'Step 2'. Skipped when empty."
+        required: false
+        type: string
+        default: ""
+      current-workflow:
+        description: "Name of the calling workflow to disable. Skipped when empty."
+        required: false
+        type: string
+        default: ""
+      checkout-ref:
+        description: "Ref of this repository to check out. Defaults to the triggering ref."
+        required: false
+        type: string
+        default: ""
+      toolkit-ref:
+        description: "Ref of skills/exercise-toolkit to use for the response templates."
+        required: false
+        type: string
+        default: "v0.7.0"
+
+jobs:
+  post_step_content:
+    name: Post step content
+    runs-on: ubuntu-latest
+    env:
+      ISSUE_REPOSITORY: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ inputs.issue-number }}
+      TEMPLATES_DIR: exercise-toolkit/markdown-templates
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.checkout-ref }}
+
+      - name: Get response templates
+        uses: actions/checkout@v4
+        with:
+          repository: skills/exercise-toolkit
+          path: exercise-toolkit
+          ref: ${{ inputs.toolkit-ref }}
+
+      - name: Create comment - step finished
+        if: inputs.completion-template != ''
+        uses: GrantBirki/comment@v2.1.1
+        with:
+          repository: ${{ env.ISSUE_REPOSITORY }}
+          issue-number: ${{ env.ISSUE_NUMBER }}
+          file: ${{ env.TEMPLATES_DIR }}/${{ inputs.completion-template }}
+          vars: ${{ inputs.completion-template-vars }}
+
+      - name: Create comment - add step content
+        uses: GrantBirki/comment@v2.1.1
+        with:
+          repository: ${{ env.ISSUE_REPOSITORY }}
+          issue-number: ${{ env.ISSUE_NUMBER }}
+          file: ${{ inputs.step-content-file }}
+
+      - name: Create comment - watching for progress
+        if: inputs.post-watching-for-progress
+        uses: GrantBirki/comment@v2.1.1
+        with:
+          repository: ${{ env.ISSUE_REPOSITORY }}
+          issue-number: ${{ env.ISSUE_NUMBER }}
+          file: ${{ env.TEMPLATES_DIR }}/step-feedback/watching-for-progress.md
+
+      - name: Disable current workflow and enable next one
+        if: inputs.current-workflow != '' || inputs.next-workflow != ''
+        run: |
+          if [ -n "$CURRENT_WORKFLOW" ]; then
+            gh workflow disable "$CURRENT_WORKFLOW"
+          fi
+          if [ -n "$NEXT_WORKFLOW" ]; then
+            gh workflow enable "$NEXT_WORKFLOW"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_WORKFLOW: ${{ inputs.current-workflow }}
+          NEXT_WORKFLOW: ${{ inputs.next-workflow }}
